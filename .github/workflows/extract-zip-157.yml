@@ -1,0 +1,61 @@
+name: Extract jadx 1.5.7
+
+on:
+  workflow_dispatch:   # tombol "Run workflow" manual
+  push:
+    paths:
+      - ".github/workflows/extract-zip-157.yml"   # otomatis jalan saat file ini di-commit
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract zip ke folder jadx-1.5.7
+        run: |
+          set -e
+          # Zip jadx 1.5.7 dicari otomatis di seluruh repo.
+          # Nama boleh jadx-1.5.7.zip atau jadx-1_5_7.zip, di folder mana pun.
+          ZIP=$(find . -type f \( -iname '*1.5.7*.zip' -o -iname '*1_5_7*.zip' \) -not -path './.git/*' | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "::error::Zip jadx 1.5.7 tidak ditemukan. Upload jadx-1.5.7.zip ke repo dulu."
+            exit 1
+          fi
+          echo "Memakai zip: $ZIP"
+
+          rm -rf /tmp/src && mkdir -p /tmp/src
+          unzip -q "$ZIP" -d /tmp/src
+
+          COUNT=$(find /tmp/src -mindepth 1 -maxdepth 1 | wc -l)
+          TOP=$(find /tmp/src -mindepth 1 -maxdepth 1 -type d | head -n 1)
+          if [ "$COUNT" != "1" ] || [ -z "$TOP" ]; then
+            TOP=/tmp/src
+          fi
+
+          # workflow bawaan zip dibuang (tidak akan dipakai)
+          rm -rf "$TOP/.github"
+
+          # sengaja ke SUBFOLDER supaya tidak bentrok dengan source jadx-android 1.4.7 di root repo
+          rm -rf jadx-1.5.7 && mkdir -p jadx-1.5.7
+          cp -a "$TOP"/. jadx-1.5.7/
+          chmod +x jadx-1.5.7/gradlew
+          ls -la jadx-1.5.7
+
+      - name: Commit hasil ekstrak
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          # .gitignore bawaan jadx menyembunyikan *.jar, padahal wrapper Gradle butuh jar ini
+          git add -f jadx-1.5.7/gradle/wrapper/gradle-wrapper.jar
+          if git diff --cached --quiet; then
+            echo "Tidak ada perubahan, source sudah terekstrak."
+            exit 0
+          fi
+          git commit -m "Extract jadx 1.5.7 source from zip"
+          git push
